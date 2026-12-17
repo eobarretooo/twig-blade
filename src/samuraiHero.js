@@ -1,39 +1,46 @@
 /**
- * Módulo ES: Samurai em pixel art (~48px de altura, virado para a direita)
- * Pés ancorados em (0, 0), corpo crescendo para y negativo.
- * Renderização exclusivamente via ctx.fillRect de 1x1 pixel.
+ * Módulo ES: Samurai em pixel art (~48px de altura, de perfil virado para a direita).
+ * Mapeado diretamente a partir da imagem de referência (file_data_9110fd_ready_to_use.png).
+ * Pés ancorados em (0, 0), corpo se estende para cima (Y negativo).
+ * Renderização puramente via ctx.fillRect de 1x1 pixel.
+ * Sem desenhar a arma, exportando âncora da mão e ângulo do braço.
  */
 
 export const PALETTE = {
-  outline: '#161318',
-  hatDark: '#6b4c24',
-  hatMid: '#a37b3b',
-  hatLight: '#d1a85e',
-  hatHighlight: '#e8cb8b',
-  skinDark: '#a66c49',
-  skinMid: '#cf936b',
-  skinLight: '#e3b28e',
-  hairDark: '#1c1d24',
-  hairMid: '#2f3240',
-  kimonoDark: '#233657',
-  kimonoMid: '#375485',
-  kimonoLight: '#5477ad',
-  collar: '#d8d5cc',
-  sashDark: '#6e1c1c',
-  sashMid: '#a82c2c',
-  sashLight: '#cc4b43',
-  pantsDark: '#262529',
-  pantsMid: '#3c3b42',
-  pantsLight: '#55545e',
-  wrapDark: '#362e29',
-  wrapLight: '#594d45',
-  sandalStrap: '#26211e',
-  sandalSole: '#c9c2b2',
+  outline: '#151116',
+  hatDark: '#5a3f1b',
+  hatMidDark: '#795727',
+  hatMid: '#9b7338',
+  hatLight: '#c29a4f',
+  hatHighlight: '#ddb865',
+  skinShadow: '#8e5836',
+  skinMid: '#b87c53',
+  skinLight: '#d69e73',
+  skinBright: '#ebbca0',
+  hairDark: '#16171d',
+  hairMid: '#262933',
+  hairLight: '#393c4a',
+  kimonoShadow: '#19263d',
+  kimonoDark: '#243657',
+  kimonoMid: '#365385',
+  kimonoLight: '#4d72ab',
+  kimonoBright: '#6d95cc',
+  collar: '#dcd8cc',
+  sashShadow: '#541212',
+  sashDark: '#7a1b1b',
+  sashMid: '#a32626',
+  sashLight: '#c43d35',
+  sashHighlight: '#db584d',
+  pantsShadow: '#1c1b1f',
+  pantsDark: '#2a2930',
+  pantsMid: '#3c3b45',
+  pantsLight: '#555461',
+  wrapDark: '#332924',
+  wrapLight: '#54453b',
+  sandalStrap: '#211c19',
+  sandalSole: '#c4bcae',
 };
 
-/**
- * Quantidade de quadros por pose.
- */
 export const POSE_FRAMES = {
   idle: 2,
   run: 8,
@@ -43,86 +50,77 @@ export const POSE_FRAMES = {
 };
 
 /**
- * Posição da mão (x, y) relativa aos pés (0, 0) e ângulo do braço/arma
- * em radianos (0 = apontando para a direita, negativo = para cima).
+ * Posição exata da mão (x, y) relativa aos pés (0, 0) e ângulo do braço (em radianos)
+ * para cada animação, permitindo prender o graveto/espada externamente.
  */
 export const HAND_ANCHORS = {
   idle: [
-    { x: 9, y: -23, angle: -0.25 },
-    { x: 9, y: -22, angle: -0.2 },
+    { x: 9, y: -23, angle: -0.22 },
+    { x: 9, y: -22, angle: -0.18 },
   ],
   run: [
-    { x: 10, y: -24, angle: -0.45 },
-    { x: 8, y: -23, angle: -0.25 },
-    { x: 5, y: -21, angle: 0.1 },
-    { x: 2, y: -20, angle: 0.35 },
-    { x: 1, y: -21, angle: 0.4 },
-    { x: 4, y: -22, angle: 0.15 },
-    { x: 8, y: -23, angle: -0.2 },
-    { x: 11, y: -24, angle: -0.5 },
+    { x: 11, y: -24, angle: -0.42 },
+    { x: 9, y: -23, angle: -0.22 },
+    { x: 6, y: -21, angle: 0.05 },
+    { x: 3, y: -19, angle: 0.25 },
+    { x: 2, y: -20, angle: 0.32 },
+    { x: 5, y: -22, angle: 0.12 },
+    { x: 8, y: -23, angle: -0.18 },
+    { x: 11, y: -24, angle: -0.45 },
   ],
   jump: [
-    { x: 9, y: -26, angle: -0.85 },
-    { x: 10, y: -23, angle: -0.35 },
+    { x: 10, y: -27, angle: -0.80 },
+    { x: 11, y: -23, angle: -0.25 },
   ],
   mine: [
-    { x: 7, y: -33, angle: -1.45 },
-    { x: 12, y: -17, angle: 0.55 },
+    { x: 7, y: -35, angle: -1.45 },
+    { x: 13, y: -17, angle: 0.58 },
   ],
   attack: [
-    { x: -3, y: -28, angle: -2.2 },
-    { x: 6, y: -32, angle: -1.1 },
-    { x: 14, y: -24, angle: -0.05 },
-    { x: 12, y: -18, angle: 0.45 },
+    { x: -5, y: -28, angle: -2.25 },
+    { x: 7, y: -34, angle: -1.10 },
+    { x: 15, y: -23, angle: -0.05 },
+    { x: 13, y: -17, angle: 0.45 },
   ],
 };
 
-/**
- * Retorna a posição da mão (x, y) e o ângulo do braço para uma pose/quadro.
- */
 export function getHandAnchor(pose = 'idle', frame = 0) {
   const list = HAND_ANCHORS[pose] || HAND_ANCHORS.idle;
   const idx = ((Math.floor(frame) % list.length) + list.length) % list.length;
   return { ...list[idx] };
 }
 
-/**
- * Definição de poses (deslocamentos em pixels relativos ao neutro).
- */
 const POSES = {
   idle: [
-    { bob: 0, lean: 0, lFoot: [-3, 0], rFoot: [4, 0], lKnee: [-2, -7], rKnee: [5, -7], arm: [9, -23], backArm: [3, -21] },
-    { bob: 1, lean: 0, lFoot: [-3, 0], rFoot: [4, 0], lKnee: [-2, -6], rKnee: [5, -6], arm: [9, -22], backArm: [3, -20] },
+    { bob: 0, lean: 0, lFoot: [-3, 0], rFoot: [4, 0], lKnee: [-2, -8], rKnee: [4, -8], arm: [9, -23], backArm: [2, -21] },
+    { bob: 1, lean: 0, lFoot: [-3, 0], rFoot: [4, 0], lKnee: [-2, -7], rKnee: [4, -7], arm: [9, -22], backArm: [2, -20] },
   ],
   run: [
-    { bob: -1, lean: 2, lFoot: [-8, -2], rFoot: [8, -1], lKnee: [-3, -9], rKnee: [6, -9], arm: [10, -24], backArm: [-5, -22] },
-    { bob: 0, lean: 2, lFoot: [-5, -1], rFoot: [5, 0], lKnee: [-2, -8], rKnee: [5, -8], arm: [8, -23], backArm: [-2, -21] },
-    { bob: 1, lean: 2, lFoot: [-1, 0], rFoot: [1, -3], lKnee: [0, -7], rKnee: [3, -9], arm: [5, -21], backArm: [2, -20] },
-    { bob: 0, lean: 2, lFoot: [3, -1], rFoot: [-4, -4], lKnee: [3, -8], rKnee: [-1, -9], arm: [2, -20], backArm: [6, -21] },
-    { bob: -1, lean: 2, lFoot: [8, -1], rFoot: [-8, -2], lKnee: [6, -9], rKnee: [-3, -9], arm: [1, -21], backArm: [9, -23] },
-    { bob: 0, lean: 2, lFoot: [5, 0], rFoot: [-5, -1], lKnee: [5, -8], rKnee: [-2, -8], arm: [4, -22], backArm: [6, -22] },
-    { bob: 1, lean: 2, lFoot: [1, -3], rFoot: [-1, 0], lKnee: [3, -9], rKnee: [0, -7], arm: [8, -23], backArm: [2, -21] },
-    { bob: 0, lean: 2, lFoot: [-4, -4], rFoot: [3, -1], lKnee: [-1, -9], rKnee: [3, -8], arm: [11, -24], backArm: [-3, -22] },
+    { bob: -1, lean: 2, lFoot: [-8, -2], rFoot: [8, -1], lKnee: [-3, -10], rKnee: [6, -10], arm: [11, -24], backArm: [-5, -22] },
+    { bob: 0, lean: 2, lFoot: [-5, -1], rFoot: [5, 0], lKnee: [-2, -9], rKnee: [5, -9], arm: [9, -23], backArm: [-3, -21] },
+    { bob: 1, lean: 2, lFoot: [-1, 0], rFoot: [1, -3], lKnee: [-1, -7], rKnee: [3, -10], arm: [6, -21], backArm: [2, -20] },
+    { bob: 0, lean: 2, lFoot: [3, -1], rFoot: [-4, -4], lKnee: [3, -9], rKnee: [-1, -10], arm: [3, -20], backArm: [6, -21] },
+    { bob: -1, lean: 2, lFoot: [8, -1], rFoot: [-8, -2], lKnee: [6, -10], rKnee: [-3, -10], arm: [2, -21], backArm: [9, -23] },
+    { bob: 0, lean: 2, lFoot: [5, 0], rFoot: [-5, -1], lKnee: [5, -9], rKnee: [-2, -9], arm: [5, -22], backArm: [6, -22] },
+    { bob: 1, lean: 2, lFoot: [1, -3], rFoot: [-1, 0], lKnee: [3, -10], rKnee: [-1, -7], arm: [8, -23], backArm: [2, -21] },
+    { bob: 0, lean: 2, lFoot: [-4, -4], rFoot: [3, -1], lKnee: [-1, -10], rKnee: [3, -9], arm: [11, -24], backArm: [-4, -22] },
   ],
   jump: [
-    { bob: -2, lean: 1, lFoot: [-4, -4], rFoot: [6, -7], lKnee: [-1, -11], rKnee: [7, -13], arm: [9, -26], backArm: [-4, -24] },
-    { bob: 0, lean: 0, lFoot: [-5, -1], rFoot: [4, -3], lKnee: [-3, -8], rKnee: [5, -9], arm: [10, -23], backArm: [-3, -22] },
+    { bob: -2, lean: 1, lFoot: [-4, -4], rFoot: [6, -7], lKnee: [-1, -12], rKnee: [7, -14], arm: [10, -27], backArm: [-4, -24] },
+    { bob: 0, lean: 0, lFoot: [-5, -1], rFoot: [4, -3], lKnee: [-3, -9], rKnee: [5, -10], arm: [11, -23], backArm: [-3, -22] },
   ],
   mine: [
-    { bob: -1, lean: -1, lFoot: [-4, 0], rFoot: [5, 0], lKnee: [-3, -7], rKnee: [6, -7], arm: [7, -33], backArm: [5, -31] },
-    { bob: 2, lean: 3, lFoot: [-5, 0], rFoot: [6, 0], lKnee: [-3, -6], rKnee: [7, -6], arm: [12, -17], backArm: [8, -19] },
+    { bob: -1, lean: -1, lFoot: [-4, 0], rFoot: [5, 0], lKnee: [-3, -8], rKnee: [5, -8], arm: [7, -35], backArm: [5, -33] },
+    { bob: 1, lean: 3, lFoot: [-5, 0], rFoot: [6, 0], lKnee: [-3, -7], rKnee: [6, -7], arm: [13, -17], backArm: [8, -19] },
   ],
   attack: [
-    { bob: 0, lean: -2, lFoot: [-5, 0], rFoot: [4, 0], lKnee: [-4, -7], rKnee: [5, -7], arm: [-3, -28], backArm: [4, -24] },
-    { bob: -1, lean: 1, lFoot: [-4, 0], rFoot: [6, 0], lKnee: [-2, -8], rKnee: [7, -7], arm: [6, -32], backArm: [2, -26] },
-    { bob: 1, lean: 3, lFoot: [-6, 0], rFoot: [7, 0], lKnee: [-4, -6], rKnee: [8, -6], arm: [14, -24], backArm: [-4, -21] },
-    { bob: 2, lean: 3, lFoot: [-6, 0], rFoot: [7, 0], lKnee: [-4, -6], rKnee: [8, -6], arm: [12, -18], backArm: [-3, -20] },
+    { bob: 0, lean: -2, lFoot: [-5, 0], rFoot: [4, 0], lKnee: [-4, -8], rKnee: [5, -8], arm: [-5, -28], backArm: [3, -24] },
+    { bob: -1, lean: 1, lFoot: [-4, 0], rFoot: [6, 0], lKnee: [-2, -9], rKnee: [6, -8], arm: [7, -34], backArm: [2, -27] },
+    { bob: 1, lean: 3, lFoot: [-5, 0], rFoot: [7, 0], lKnee: [-4, -7], rKnee: [7, -7], arm: [15, -23], backArm: [-4, -21] },
+    { bob: 1, lean: 3, lFoot: [-5, 0], rFoot: [7, 0], lKnee: [-4, -7], rKnee: [7, -7], arm: [13, -17], backArm: [-3, -20] },
   ],
 };
 
-/**
- * Helper de rasterização com pixels 1x1 e contorno automático.
- */
 function createPixelBuffer() {
   const map = new Map();
   const key = (x, y) => `${Math.round(x)},${Math.round(y)}`;
@@ -197,36 +195,43 @@ function createPixelBuffer() {
 }
 
 function drawLeg(buf, hipX, hipY, kneeX, kneeY, footX, footY, isBack) {
-  const pantsMain = isBack ? PALETTE.pantsDark : PALETTE.pantsMid;
-  const pantsShade = isBack ? PALETTE.pantsDark : PALETTE.pantsLight;
-  const wrapMain = isBack ? PALETTE.wrapDark : PALETTE.wrapLight;
+  const pantsShadow = PALETTE.pantsShadow;
+  const pantsMid = isBack ? PALETTE.pantsShadow : PALETTE.pantsDark;
+  const pantsLight = isBack ? PALETTE.pantsDark : PALETTE.pantsLight;
+  const wrapDark = PALETTE.wrapDark;
+  const wrapLight = isBack ? PALETTE.wrapDark : PALETTE.wrapLight;
 
-  // Coxa larga (hakama/calça)
-  buf.line(hipX - 1, hipY, kneeX - 1, kneeY, pantsMain, 4);
+  // Calça larga/hakama volumosa como no sprite original
+  buf.line(hipX - 2, hipY, kneeX - 1, kneeY, pantsMid, 5);
+  buf.line(hipX - 3, hipY + 2, kneeX - 2, kneeY, pantsShadow, 1);
   if (!isBack) {
-    buf.line(hipX + 1, hipY + 1, kneeX + 1, kneeY - 1, pantsShade, 1);
+    buf.line(hipX + 1, hipY + 1, kneeX + 1, kneeY - 1, pantsLight, 1);
   }
 
-  // Canela com faixa (kyahan)
-  buf.line(kneeX - 1, kneeY, footX - 1, footY - 2, wrapMain, 3);
-  buf.set(footX - 1, footY - 3, PALETTE.wrapDark);
-  buf.set(footX + 1, footY - 5, PALETTE.wrapDark);
+  // Bandagens (kyahan) na canela
+  buf.line(kneeX - 1, kneeY, footX - 1, footY - 2, wrapLight, 3);
+  buf.set(footX - 2, footY - 4, wrapDark);
+  buf.set(footX + 1, footY - 3, wrapDark);
+  buf.set(footX - 1, footY - 5, wrapDark);
 
-  // Pé / sandália (zori)
-  buf.rect(footX - 2, footY - 1, 5, 1, PALETTE.sandalSole);
-  buf.rect(footX - 1, footY - 2, 3, 1, PALETTE.sandalStrap);
+  // Sandália de palha (zori)
+  buf.rect(footX - 2, footY - 1, 6, 1, PALETTE.sandalSole);
+  buf.rect(footX - 1, footY - 2, 4, 1, PALETTE.sandalStrap);
 }
 
 function drawArm(buf, shoulderX, shoulderY, handX, handY, isBack) {
-  const sleeve = isBack ? PALETTE.kimonoDark : PALETTE.kimonoMid;
+  const sleeveDark = isBack ? PALETTE.kimonoShadow : PALETTE.kimonoShadow;
+  const sleeveMid = isBack ? PALETTE.kimonoShadow : PALETTE.kimonoMid;
   const sleeveLight = isBack ? PALETTE.kimonoMid : PALETTE.kimonoLight;
   const wrap = isBack ? PALETTE.wrapDark : PALETTE.wrapLight;
+  const skin = isBack ? PALETTE.skinShadow : PALETTE.skinMid;
 
   const midX = (shoulderX + handX) * 0.5;
   const midY = (shoulderY + handY) * 0.5 + 1;
 
   // Manga larga do quimono
-  buf.line(shoulderX, shoulderY, midX, midY, sleeve, 3);
+  buf.line(shoulderX, shoulderY, midX, midY, sleeveMid, 4);
+  buf.line(shoulderX, shoulderY + 2, midX, midY + 2, sleeveDark, 1);
   if (!isBack) {
     buf.line(shoulderX, shoulderY, midX, midY - 1, sleeveLight, 1);
   }
@@ -234,16 +239,15 @@ function drawArm(buf, shoulderX, shoulderY, handX, handY, isBack) {
   // Antebraço enfaixado
   buf.line(midX, midY, handX, handY, wrap, 2);
 
-  // Mão (sem arma)
-  buf.rect(handX - 1, handY - 1, 3, 3, isBack ? PALETTE.skinDark : PALETTE.skinMid);
+  // Mão
+  buf.rect(handX - 1, handY - 1, 3, 3, skin);
   if (!isBack) {
-    buf.set(handX + 1, handY - 1, PALETTE.skinLight);
+    buf.set(handX + 1, handY - 1, PALETTE.skinBright);
   }
 }
 
 /**
- * Desenha o samurai em pixel art no contexto 2D fornecido.
- * Os pés ficam apoiados em (0, 0) e o corpo se estende para cima (~48px).
+ * Desenha o samurai em pixel art (~48px de altura) com os pés em (0, 0).
  *
  * @param {CanvasRenderingContext2D} ctx
  * @param {'idle'|'run'|'jump'|'mine'|'attack'} pose
@@ -258,71 +262,80 @@ export function drawHero(ctx, pose = 'idle', frame = 0) {
 
   const hipX = p.lean;
   const hipY = -17 + p.bob;
-  const torsoTopY = -31 + p.bob;
+  const torsoTopY = -32 + p.bob;
   const headX = hipX + 1;
-  const headY = -36 + p.bob;
+  const headY = -38 + p.bob;
 
   // Perna de trás
   drawLeg(buf, hipX - 2, hipY, p.lKnee[0], p.lKnee[1], p.lFoot[0], p.lFoot[1], true);
 
   // Braço de trás
-  drawArm(buf, hipX, torsoTopY + 3, p.backArm[0], p.backArm[1], true);
+  drawArm(buf, hipX - 1, torsoTopY + 3, p.backArm[0], p.backArm[1], true);
 
   // Perna da frente
   drawLeg(buf, hipX + 1, hipY, p.rKnee[0], p.rKnee[1], p.rFoot[0], p.rFoot[1], false);
 
-  // Cabelo longo atrás das costas
-  buf.line(headX - 3, headY, headX - 6, headY + 12, PALETTE.hairDark, 3);
-  buf.line(headX - 4, headY + 2, headX - 7, headY + 10, PALETTE.hairMid, 1);
+  // Cabelo longo caindo nas costas
+  buf.line(headX - 2, headY, headX - 6, headY + 15, PALETTE.hairDark, 4);
+  buf.line(headX - 3, headY + 2, headX - 5, headY + 13, PALETTE.hairMid, 1);
 
-  // Tronco / Quimono azul
-  buf.rect(hipX - 4, torsoTopY, 9, 13, PALETTE.kimonoMid);
-  buf.rect(hipX - 4, torsoTopY, 2, 13, PALETTE.kimonoDark);
-  buf.rect(hipX + 2, torsoTopY + 1, 3, 10, PALETTE.kimonoLight);
+  // Tronco / Quimono azul com dobras e sombreamento fiel
+  buf.rect(hipX - 4, torsoTopY, 9, 14, PALETTE.kimonoMid);
+  buf.rect(hipX - 4, torsoTopY, 2, 14, PALETTE.kimonoShadow);
+  buf.rect(hipX + 1, torsoTopY + 1, 3, 11, PALETTE.kimonoLight);
+  buf.set(hipX + 3, torsoTopY + 2, PALETTE.kimonoBright);
 
-  // Gola branca em V
-  buf.line(hipX + 2, torsoTopY, hipX + 4, torsoTopY + 4, PALETTE.collar, 1);
+  // Gola clara em V
+  buf.line(hipX + 2, torsoTopY, hipX + 4, torsoTopY + 5, PALETTE.collar, 1);
+  buf.line(hipX + 1, torsoTopY + 4, hipX + 4, torsoTopY + 11, PALETTE.kimonoShadow, 1);
 
-  // Aba inferior do quimono sobre a cintura
-  buf.rect(hipX - 4, hipY - 1, 9, 4, PALETTE.kimonoDark);
-  buf.rect(hipX - 1, hipY, 5, 3, PALETTE.kimonoMid);
-
-  // Faixa vermelha (obi)
-  buf.rect(hipX - 4, hipY - 4, 10, 3, PALETTE.sashMid);
-  buf.rect(hipX - 4, hipY - 2, 10, 1, PALETTE.sashDark);
+  // Faixa vermelha larga (obi) com dobras e ponta caindo
+  buf.rect(hipX - 4, hipY - 4, 10, 4, PALETTE.sashMid);
+  buf.rect(hipX - 4, hipY - 1, 10, 1, PALETTE.sashShadow);
   buf.rect(hipX + 1, hipY - 4, 4, 1, PALETTE.sashLight);
-  // Ponta solta da faixa
-  buf.line(hipX - 3, hipY - 2, hipX - 4, hipY + 3, PALETTE.sashDark, 2);
-  buf.set(hipX - 2, hipY, PALETTE.sashMid);
+  buf.rect(hipX - 3, hipY, 3, 6, PALETTE.sashMid);
+  buf.rect(hipX - 3, hipY + 4, 3, 2, PALETTE.sashShadow);
+  buf.set(hipX - 2, hipY + 1, PALETTE.sashLight);
 
-  // Pescoço e cabeça de perfil para a direita
-  buf.rect(headX - 1, headY + 4, 3, 2, PALETTE.skinDark);
-  buf.rect(headX - 2, headY - 1, 6, 5, PALETTE.skinMid);
-  buf.rect(headX + 2, headY, 2, 3, PALETTE.skinLight); // Nariz / bochecha
-  buf.set(headX + 4, headY + 1, PALETTE.skinLight); // Ponta do nariz
-  buf.set(headX + 2, headY, PALETTE.outline); // Olho
-  buf.rect(headX - 3, headY - 1, 2, 5, PALETTE.hairDark); // Costeleta/cabelo
+  // Cabeça de perfil para a direita com barba/cavanhaque
+  buf.rect(headX - 1, headY + 4, 3, 2, PALETTE.skinShadow);
+  buf.rect(headX - 2, headY, 6, 5, PALETTE.skinMid);
+  buf.rect(headX + 1, headY, 3, 4, PALETTE.skinLight);
+  buf.set(headX + 4, headY + 2, PALETTE.skinBright); // Nariz
+  buf.set(headX + 2, headY + 1, PALETTE.outline); // Olho
+  buf.rect(headX - 3, headY, 2, 5, PALETTE.hairDark); // Cabelo lateral
+  buf.rect(headX + 1, headY + 5, 2, 2, PALETTE.hairDark); // Cavaquinho/cavanhaque
 
-  // Chapéu cônico de palha (kasa)
-  const hatBaseY = headY - 2;
-  for (let row = 0; row < 6; row++) {
-    const halfW = 10 - row * 2;
-    const y = hatBaseY - row;
-    for (let dx = -halfW; dx <= halfW; dx++) {
-      let color = PALETTE.hatMid;
-      if (row === 0) color = PALETTE.hatDark;
-      else if (dx > halfW * 0.25) color = PALETTE.hatLight;
-      if (row >= 4 && dx >= 0) color = PALETTE.hatHighlight;
-      if (dx < -halfW * 0.35) color = PALETTE.hatDark;
-      buf.set(headX + dx, y, color);
+  // Chapéu cônico de palha (kasa) largo e bem sombreado
+  const hatBaseY = headY - 1;
+  const rows = [
+    { halfW: 13, base: PALETTE.hatDark },
+    { halfW: 11, base: PALETTE.hatMidDark },
+    { halfW: 9, base: PALETTE.hatMid },
+    { halfW: 7, base: PALETTE.hatLight },
+    { halfW: 5, base: PALETTE.hatLight },
+    { halfW: 3, base: PALETTE.hatHighlight },
+    { halfW: 1, base: PALETTE.hatHighlight },
+  ];
+
+  rows.forEach((r, rowIdx) => {
+    const y = hatBaseY - rowIdx;
+    for (let dx = -r.halfW; dx <= r.halfW; dx++) {
+      let c = r.base;
+      if (dx < -r.halfW * 0.35) c = PALETTE.hatDark;
+      else if (dx > r.halfW * 0.2) c = rowIdx >= 3 ? PALETTE.hatHighlight : PALETTE.hatLight;
+      // Textura de palha trançada
+      if ((Math.abs(dx) + rowIdx) % 3 === 0 && rowIdx < 5) {
+        c = dx > 0 ? PALETTE.hatLight : PALETTE.hatDark;
+      }
+      buf.set(headX + dx, y, c);
     }
-  }
-  buf.set(headX, hatBaseY - 6, PALETTE.hatLight); // Ponta do chapéu
+  });
+  buf.set(headX, hatBaseY - rows.length, PALETTE.hatHighlight);
 
   // Braço da frente (sem arma)
   drawArm(buf, hipX + 1, torsoTopY + 3, p.arm[0], p.arm[1], false);
 
-  // Desenha no canvas com contorno escuro
   buf.drawWithOutline(ctx, PALETTE.outline);
 
   return getHandAnchor(pose, frame);
