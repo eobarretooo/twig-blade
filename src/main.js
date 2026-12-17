@@ -16,6 +16,7 @@ import * as fxBrazier from "../vendor/pixelfx/fx/fire/brazier.js";
 import * as fxSpin from "../vendor/pixelfx/fx/melee/spin-slash.js";
 import * as fxCleave from "../vendor/pixelfx/fx/melee/heavy-cleave.js";
 import { heroFrame } from "./heroSprite.js";
+import { slimeFrame } from "./slimeSprite.js";
 import { bake, SMITH as SMITH_LOOK, smithPose } from "./samurai.js";
 import { initAudio, SFX, setMusic, musicIsOn, setMood, audioReady, setRain } from "./audio.js";
 
@@ -910,7 +911,7 @@ function spawnEnemy() {
     const y = py + ((k & 1) ? -1 : 1) * (k >> 1);
     if (!solidAt(x, y) && !solidAt(x, y - 1) && solidAt(x, y + 1)) {
       const deep = y - surf[x] > 18, tier = deep ? 2 : 1;
-      enemies.push({ x: x * T, y: (y + 1) * T - 10, w: 14, h: 10, vx: 0, vy: 0, hp: tier === 2 ? 7 : 3, max: tier === 2 ? 7 : 3, tier, ground: false, hop: 0.5 + Math.random(), hurt: 0, squash: 0, dir: -side, kb: 0 });
+      enemies.push({ x: x * T, y: (y + 1) * T - 14, w: 18, h: 14, vx: 0, vy: 0, hp: tier === 2 ? 7 : 3, max: tier === 2 ? 7 : 3, tier, ground: false, hop: 0.5 + Math.random(), hurt: 0, squash: 0, dir: -side, kb: 0 });
       return;
     }
   }
@@ -948,7 +949,7 @@ function moveHit(m, h, last) {
   for (const e of enemies.slice()) if (overlap(box, e)) { any = true; damageEnemy(e, dmg, m.around ? Math.sign(e.x + e.w / 2 - f.x) || d : d, (h.push ?? 2.8) * (m.fin && last ? 1 : 0.5), S.weapon === 2 ? "metal" : "wood", ++hitSeq); }
   if (any) { hitStop = Math.max(hitStop, (h.stop ?? 0.1) * (m.fin ? 1.4 : 0.9)); shake(h.amp ?? 2, h.shake ?? 0.15); }
   if (m.fin && last) {
-    SFX.finisher();
+    SFX.finisher(S.weapon === 2);
     flashT = 0.16;
     cineZoom = 0.14;
     shake(3, 0.3);
@@ -1889,35 +1890,27 @@ function drawSprite(g, c, sx, sy, d) {
     g.restore();
   }
 }
-const blobCache = new Map();
 function drawEnemy(g, e, ox, oy) {
-  const sq = e.squash, w = Math.round(e.w + sq * 4), h = Math.round(e.h - sq * 3 + (!e.ground && e.vy < 0 ? 2 : 0));
-  const key = w + "x" + h + e.tier + (e.hurt > 0.12 ? "h" : "");
-  let c = blobCache.get(key);
-  if (!c) {
-    c = document.createElement("canvas");
-    c.width = w + 2;
-    c.height = h + 2;
-    const cg = c.getContext("2d"), m = blobMask(w, h);
-    const pal = e.hurt > 0.12 ? ["#ffffff", "#ffffff", "#ffffff"] : e.tier === 2 ? ["#9a5a40", "#c88a62", "#f0c8a8"] : ["#4e7a5a", "#7aa686", "#c4e8cc"];
-    for (let i = 0; i < m.length; i += 2) {
-      const x = m[i], y = m[i + 1];
-      cg.fillStyle = y > h * 0.7 ? pal[0] : x < w * 0.35 && y < h * 0.45 ? pal[2] : pal[1];
-      cg.fillRect(x + 1, y + 1, 1, 1);
-    }
-    outlineCanvas(c, "#141018");
-    blobCache.set(key, c);
-  }
+  // pick a pose and frame of the hand-made slime from what the slime is doing
+  const dxp = player.x + player.w / 2 - (e.x + e.w / 2), near = Math.abs(dxp) < 34 && Math.abs(player.y + player.h - (e.y + e.h)) < 30;
+  const seed = (e.seed ??= Math.random() * 10);
+  let pose, fr;
+  if (!e.ground) { pose = "jump"; fr = e.vy < -40 ? 1 : 2; }
+  else if (e.squash > 0.45) { pose = "jump"; fr = 0; }
+  else if (near && player.dead <= 0) { pose = "attack"; fr = Math.floor(clock * 9 + seed) % 4; }
+  else if (Math.abs(e.vx) > 8) { pose = "move"; fr = Math.floor(clock * 10 + seed) % 6; }
+  else { pose = "idle"; fr = Math.floor(clock * 4 + seed) % 4; }
+  const f = slimeFrame(pose, fr, e.tier, e.hurt > 0.12);
+  const look = Math.sign(dxp) || e.dir || 1;
   const sx = Math.round(e.x + e.w / 2 - camX) + ox, sy = Math.round(e.y + e.h - camY) + oy;
-  g.drawImage(c, sx - Math.round(w / 2) - 1, sy - h - 1);
-  // eyes
-  const look = Math.sign(player.x - e.x) || 1;
-  g.fillStyle = "#ffffff";
-  g.fillRect(sx - 3 + look, sy - h + 3, 2, 2);
-  g.fillRect(sx + 1 + look, sy - h + 3, 2, 2);
-  g.fillStyle = "#141018";
-  g.fillRect(sx - 2 + look + (look > 0 ? 1 : 0) - 1, sy - h + 4, 1, 1);
-  g.fillRect(sx + 2 + look + (look > 0 ? 1 : 0) - 1, sy - h + 4, 1, 1);
+  if (look > 0) g.drawImage(f.canvas, sx - f.ox, sy - f.oy);
+  else {
+    g.save();
+    g.translate(sx, 0);
+    g.scale(-1, 1);
+    g.drawImage(f.canvas, -f.ox, sy - f.oy);
+    g.restore();
+  }
 }
 const smithSprite = (() => {
   const rows = [

@@ -100,22 +100,38 @@ function clang(f, vol, at = 0) {
   noise(0.03, vol * 0.8, "highpass", 3000, 3000, 0.7, at);
 }
 
+// steel ringing after a katana cut: a few inharmonic partials that fade fast
+function shing(vol, at = 0, pitch = 1) {
+  [[3150, 1, 0.42], [4730, 0.7, 0.34], [6280, 0.45, 0.26], [8090, 0.3, 0.18]].forEach(([f, a, d]) => tone(f * pitch, f * pitch * 0.992, d, "sine", vol * a, at));
+}
+
 // materials: 0 dirt/grass, 1 stone/ore, 2 wood
 export const SFX = {
   swing(step = 0, metal = false) {
     const up = step * 300;
-    noise(0.17, 0.2, "bandpass", 500 + up, 2600 + up, 1.6);
-    noise(0.12, 0.08, "bandpass", 1800 + up, 4200, 2, 0.03);
-    if (metal) tone(2300, 3400, 0.14, "sine", 0.018);
+    // the blade cutting the air: a quick rising whoosh, then the tail
+    noise(0.09, 0.16, "bandpass", 450 + up, 2400 + up, 1.4);
+    noise(0.16, 0.12, "bandpass", 2600 + up, 700, 1.8, 0.06);
+    if (metal) {
+      // katana "shing": thin air cut plus the steel ringing
+      noise(0.1, 0.1, "highpass", 7000, 2600, 0.9, 0.02);
+      shing(0.03 + step * 0.004, 0.015, 1 + step * 0.04);
+    } else noise(0.12, 0.08, "bandpass", 1800 + up, 4200, 2, 0.03);
   },
   impact(kind) {
-    if (kind === "metal") { noise(0.06, 0.2, "highpass", 2600, 2600, 0.7); tone(1600, 1100, 0.12, "triangle", 0.05); tone(120, 60, 0.12, "sine", 0.18); }
-    else { tone(230, 110, 0.09, "sine", 0.22); noise(0.05, 0.16, "bandpass", 1500, 900, 1.2); }
+    if (kind === "metal") {
+      // the cut: a sharp slice through the body, a short ring and a low thump
+      noise(0.035, 0.28, "highpass", 4200, 4200, 0.7);
+      noise(0.13, 0.2, "bandpass", 3400, 500, 1.5, 0.01);
+      shing(0.035, 0.02, 1.06);
+      tone(140, 55, 0.13, "sine", 0.2);
+    } else { tone(230, 110, 0.09, "sine", 0.22); noise(0.05, 0.16, "bandpass", 1500, 900, 1.2); }
     // squashed slime
     noise(0.14, 0.16, "lowpass", 1200, 300, 1);
     tone(380, 140, 0.12, "triangle", 0.06);
   },
-  finisher() {
+  finisher(metal = false) {
+    if (metal) { shing(0.04, 0, 0.94); noise(0.2, 0.14, "highpass", 6500, 2200, 0.8); }
     tone(110, 32, 0.7, "sine", 0.4);
     noise(0.55, 0.3, "lowpass", 900, 120, 0.8);
     noise(0.25, 0.12, "highpass", 3000, 1200, 0.7);
