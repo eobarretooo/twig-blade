@@ -15,8 +15,8 @@ import * as fxQuest from "../vendor/pixelfx/fx/ui/quest-complete.js";
 import * as fxBrazier from "../vendor/pixelfx/fx/fire/brazier.js";
 import * as fxSpin from "../vendor/pixelfx/fx/melee/spin-slash.js";
 import * as fxCleave from "../vendor/pixelfx/fx/melee/heavy-cleave.js";
-import { poseAt } from "../vendor/pixelfx/core/act.js";
-import { bake, HERO as HERO_LOOK, SMITH as SMITH_LOOK, idlePose, runPose, airPose, climbPose, minePose, hurtPose, dashPose, smithPose, landPose, skidPose } from "./samurai.js";
+import { heroFrame } from "./heroSprite.js";
+import { bake, SMITH as SMITH_LOOK, smithPose } from "./samurai.js";
 import { initAudio, SFX, setMusic, musicIsOn, setMood, audioReady, setRain } from "./audio.js";
 
 // ---------------------------------------------------------------- world
@@ -1818,22 +1818,6 @@ function fellTree(tx, ty) {
 }
 
 // ---------------------------------------------------------------- drawing
-function heroPose() {
-  const wk = WEAPONS[S.weapon].kind;
-  if (player.act) {
-    const A = player.act, tr = MOVES[A.name].mod.act.poses;
-    return { ...poseAt(tr, Math.max(A.t, tr[0][0])), weapon: wk };
-  }
-  if (player.hurtT > 0) return hurtPose(wk);
-  if (player.dashT > 0) return dashPose(wk);
-  if (player.climb || player.slide) return climbPose(player.climb ? clock : 0, wk);
-  if (mining) return minePose(clock, wk);
-  if (!player.ground) return airPose(player.vy, wk);
-  if (player.skidT > 0) return skidPose(wk);
-  if (player.landT > 0 && Math.abs(player.vx) < 50) return landPose(Math.round((player.landT / 0.22) * 4), wk);
-  if (Math.abs(player.vx) > 8) return runPose(player.runT / 4, wk);
-  return idlePose(clock, wk);
-}
 function bakedCanvas(b) {
   if (!b.canvas) {
     b.canvas = document.createElement("canvas");
@@ -1854,46 +1838,37 @@ function drawBaked(g, b, sx, sy, d) {
     g.restore();
   }
 }
+// which drawing of Renan's samurai fits what the hero is doing: [pose, frame]
+function heroFrameNow() {
+  if (player.act) {
+    const A = player.act, hits = MOVES[A.name].mod.act.hits;
+    if (A.t < 0) return ["attack", 0];
+    const h = hits.find((h0) => A.t < h0.t + 0.07);
+    if (!h) return ["attack", 3];
+    return ["attack", A.t < h.t - 0.05 ? 1 : 2];
+  }
+  if (player.hurtT > 0) return ["jump", 1];
+  if (player.dashT > 0) return ["run", 0];
+  if (player.climb || player.slide) return ["mine", player.climb ? Math.floor(clock * 6) % 2 : 0];
+  if (mining) return ["mine", Math.sin(clock * 16) > 0 ? 0 : 1];
+  if (!player.ground) return ["jump", player.vy < -60 ? 0 : 1];
+  if (player.skidT > 0 || player.landT > 0) return ["idle", 1];
+  if (Math.abs(player.vx) > 8) return ["run", Math.floor((((player.runT / 4) % 1) + 1) % 1 * 8)];
+  return ["idle", Math.floor(clock * 1.6) % 2];
+}
 function drawHero(g, ox, oy) {
   if (player.dead > 0) return;
   if (player.inv > 0 && player.hurtT <= 0 && Math.floor(clock * 20) % 2 === 0 && player.dashT <= 0) return;
-  const f = pc(), d = player.dir, pose = heroPose();
-  const sx = Math.round(f.x - camX + d * (pose.x ?? 0)) + ox, sy = Math.round(f.y - camY + (pose.y ?? 0) + (pose.y < -0.5 ? 1 : 0)) + oy;
-  const b = bake(pose, HERO_LOOK, player.hurtT > 0.1);
+  const f = pc(), d = player.dir, [pn, fr] = heroFrameNow(), w = WEAPONS[S.weapon];
+  const sx = Math.round(f.x - camX) + ox, sy = Math.round(f.y - camY) + oy;
+  const b = heroFrame(pn, fr, w.kind, w.len, player.hurtT > 0.1);
   // trail of the strike and the dash
-  if (pose.ghost || player.dashT > 0) player.ghosts.push({ b: bake(pose, HERO_LOOK, true), x: f.x + d * (pose.x ?? 0), y: f.y + (pose.y ?? 0), d, t: 0 });
+  if ((player.act && player.act.t >= 0 && pn === "attack" && fr >= 2) || player.dashT > 0) player.ghosts.push({ b: heroFrame(pn, fr, w.kind, w.len, true), x: f.x, y: f.y, d, t: 0 });
   for (const g0 of player.ghosts) {
     g.globalAlpha = 0.45 * (1 - g0.t / 0.14);
     drawBaked(g, g0.b, Math.round(g0.x - camX) + ox, Math.round(g0.y - camY) + oy, g0.d);
   }
   g.globalAlpha = 1;
-  // red scarf: a rope with gravity and wind tied at the neck
-  if (b.neck) {
-    const ax = f.x + d * (pose.x ?? 0) + d * b.neck[0], ay = f.y + (pose.y ?? 0) + (pose.y < -0.5 ? 1 : 0) + b.neck[1] + 1;
-    let R = player.scarf;
-    if (!R || Math.hypot(R[0].x - ax, R[0].y - ay) > 40) R = player.scarf = Array.from({ length: 10 }, (_, i) => ({ x: ax - d * i * 1.3, y: ay + i * 0.4, px: ax - d * i * 1.3, py: ay + i * 0.4 }));
-    const dt = frameDt;
-    R[0].x = R[0].px = ax;
-    R[0].y = R[0].py = ay;
-    if (dt > 0) {
-      for (let i = 1; i < R.length; i++) {
-        const q = R[i], vx = (q.x - q.px) * 0.94, vy = (q.y - q.py) * 0.94;
-        q.px = q.x;
-        q.py = q.y;
-        q.x += vx + (wind * 2.4 + Math.sin(clock * 13 + i * 0.9) * 30) * dt * dt;
-        q.y += vy + 260 * dt * dt;
-      }
-      for (let it = 0; it < 4; it++) for (let i = 1; i < R.length; i++) {
-        const a = R[i - 1], q = R[i], dx = q.x - a.x, dy = q.y - a.y, l = Math.hypot(dx, dy) || 1, k = (l - 1.35) / l;
-        if (i === 1) { q.x -= dx * k; q.y -= dy * k; } else { a.x += dx * k * 0.5; a.y += dy * k * 0.5; q.x -= dx * k * 0.5; q.y -= dy * k * 0.5; }
-      }
-    }
-    for (let pass = 0; pass < 2; pass++) for (let i = 1; i < R.length; i++) {
-      const x = Math.round(R[i].x - camX) + ox, y = Math.round(R[i].y - camY) + oy, th = i < 6 ? 2 : 1;
-      if (pass === 0) { g.fillStyle = "#141018"; g.fillRect(x - 1, y - 1, 3, th + 2); }
-      else { g.fillStyle = i < 3 ? "#d63a3a" : "#ff6a5a"; g.fillRect(x, y, 1, th); }
-    }
-  }
   drawBaked(g, b, sx, sy, d);
 }
 function line(g, x0, y0, x1, y1, col, wdt) {
