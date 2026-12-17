@@ -8,3 +8,5 @@ This folder is a copy of the `core/` and some `fx/` files from
 - `core/rig.js`: added the `stick`, `bokken`, `katana` and `smithHammer` weapon shapes.
 
 The Patch Pixel font from PixelFX's `gallery/fonts` is not included in this project.
+
+- `core/rig.js`: wider kimono sleeves and baggy hakama legs (larger radii on the upper arm, elbow, thigh, knee and shin), and a few leaves along Takeru's twig.

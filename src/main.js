@@ -388,8 +388,102 @@ const tileMat = new THREE.ShaderMaterial({
   varying vec2 vUv; uniform sampler2D uMap; uniform sampler2D uAtlas; uniform vec2 uAtlasSize;
   ${LIGHT_GLSL}
   float hsh(vec2 p){ return fract(sin(dot(p, vec2(12.9898,78.233))) * 43758.5453); }
+  float vnz(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.0-2.0*f);
+    return mix(mix(hsh(i), hsh(i+vec2(1.0,0.0)), f.x), mix(hsh(i+vec2(0.0,1.0)), hsh(i+vec2(1.0,1.0)), f.x), f.y); }
+  float fbm(vec2 p){ return vnz(p)*0.55 + vnz(p*2.07+7.1)*0.3 + vnz(p*4.13+3.3)*0.15; }
   vec4 cell(vec2 t){ return texture2D(uMap, (t + 0.5) / uWorld); }
+  float idAt(vec2 t){ return floor(cell(t).r * 255.0 + 0.5); }
+  float surfDepth(vec2 t){ return floor(cell(t).b * 255.0 + 0.5) * 12.0; }
   bool solidId(float id){ return id > 0.5 && id != 4.0 && id != 5.0 && id != 11.0; }
+  bool leafId(float id){ return id == 5.0 || id == 11.0; }
+  bool earthId(float id){ return id == 1.0 || id == 2.0 || id == 3.0 || id == 8.0 || id == 9.0 || id == 10.0; }
+  vec3 hx(float r, float g, float b){ return vec3(r, g, b) / 255.0; }
+  // a 5 step color ramp, picked by t (0 dark .. 1 light), so shading stays in clean pixel art bands
+  vec3 ramp(vec3 a, vec3 b, vec3 c, vec3 d, vec3 e, float t){
+    float s = floor(clamp(t, 0.0, 0.999) * 5.0);
+    return s < 1.0 ? a : s < 2.0 ? b : s < 3.0 ? c : s < 4.0 ? d : e;
+  }
+  // broken rock plates: distance to the nearest crack, a value for the plate, and where its middle is
+  vec4 plates(vec2 p, float sz){
+    p /= sz; vec2 i = floor(p), f = fract(p);
+    float d1 = 9.0, d2 = 9.0, id = 0.0; vec2 cc = vec2(0.0);
+    for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) {
+      vec2 g = vec2(float(x), float(y));
+      vec2 o = vec2(hsh(i + g), hsh(i + g + 17.3)) * 0.8 + 0.1;
+      vec2 r = g + o - f; float d = dot(r, r);
+      if (d < d1) { d2 = d1; d1 = d; id = hsh(i + g + 3.7); cc = r; } else if (d < d2) d2 = d;
+    }
+    return vec4((sqrt(d2) - sqrt(d1)) * sz, id, cc);
+  }
+  vec3 rockCol(vec2 wp, float cool){
+    vec4 pl = plates(wp, 9.0);
+    float t = 0.5 + (pl.y - 0.5) * 0.35 + (fbm(wp * 0.22) - 0.5) * 0.5;
+    // each plate is lit from the upper left, so its lower right rim falls into shade
+    float rim = clamp(-dot(normalize(pl.zw + 0.0001), vec2(-0.6, -0.8)), -1.0, 1.0);
+    if (pl.x < 2.2) t += rim * 0.28;
+    vec3 c = ramp(hx(40.0,40.0,48.0), hx(62.0,61.0,70.0), hx(84.0,82.0,91.0), hx(106.0,103.0,110.0), hx(134.0,130.0,134.0), t);
+    c = mix(c, c * vec3(1.05, 0.98, 0.9), (1.0 - cool) * step(0.6, pl.y));
+    if (pl.x < 0.9) c = hx(28.0, 27.0, 34.0);
+    return c;
+  }
+  vec3 soilCol(vec2 wp, float depthPx){
+    float n = fbm(wp * vec2(0.16, 0.24)) + (hsh(floor(wp / 2.0)) - 0.5) * 0.22;
+    // layers of clay and loam that run along the slope
+    float band = vnz(vec2(wp.x * 0.02, (wp.y + vnz(vec2(wp.x * 0.03, 0.0)) * 14.0) * 0.11));
+    float t = n * 0.85 + band * 0.25 - 0.05 - clamp(depthPx / 90.0, 0.0, 0.18);
+    vec3 c = ramp(hx(46.0,31.0,22.0), hx(66.0,44.0,29.0), hx(88.0,59.0,38.0), hx(110.0,76.0,50.0), hx(134.0,96.0,64.0), t);
+    // pebbles: small rounded stones with a lit top and a shadow under them
+    vec2 pc = floor(wp / 6.0), pr = fract(wp / 6.0) * 6.0;
+    if (hsh(pc + 2.0) > 0.78) {
+      vec2 o = vec2(1.5 + hsh(pc) * 2.0, 1.5 + hsh(pc + 9.0) * 2.0);
+      vec2 q = (pr - o) / vec2(1.6 + hsh(pc + 4.0), 1.1 + hsh(pc + 5.0) * 0.6);
+      float d = dot(q, q);
+      if (d < 1.0) c = q.y < -0.25 ? hx(150.0,140.0,128.0) : q.y < 0.35 ? hx(116.0,108.0,100.0) : hx(78.0,70.0,64.0);
+      else if (d < 1.9 && q.y > 0.4) c *= 0.78;
+    }
+    // thin roots near the top
+    if (depthPx < 22.0 && hsh(vec2(floor(wp.x), floor(wp.y / 3.0))) > 0.965) c = hx(120.0, 92.0, 62.0);
+    return c;
+  }
+  // tree crowns: round clumps of leaves around every leaf tile, shaded like small spheres lit from above
+  vec4 foliage(vec2 wp, vec2 tc){
+    float best = -99.0, second = -99.0, bid = 0.0; vec2 bv = vec2(0.0); vec2 bc = vec2(0.0);
+    for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) {
+      vec2 c = tc + vec2(float(x), float(y));
+      float id = idAt(c);
+      if (!leafId(id)) continue;
+      float sw = sin(uTime * 1.5 + c.x * 0.7 + c.y * 0.35) * 1.1 + sin(uTime * 3.3 + c.y) * 0.4;
+      vec2 ctr = c * 12.0 + 6.0 + (vec2(hsh(c), hsh(c + 5.1)) - 0.5) * 6.0 + vec2(sw, 0.0);
+      float r = 7.2 + hsh(c + 9.2) * 2.6;
+      vec2 v = wp - ctr;
+      float s = r - length(v * vec2(0.95, 1.12)) + (vnz(wp * 0.5 + c) - 0.5) * 3.2;
+      if (s > best) { second = best; best = s; bv = v / r; bid = id; bc = c; } else if (s > second) second = s;
+    }
+    if (best < 0.0) return vec4(0.0);
+    float leafy = hsh(floor(wp / 2.0) + bc);
+    if (best < 2.5 && leafy > 0.9) return vec4(0.0);
+    float lit = clamp(dot(bv, vec2(-0.55, -0.83)), -1.0, 1.0);
+    float t = 0.5 + lit * 0.42 + (leafy - 0.5) * 0.28;
+    if (leafId(idAt(bc + vec2(0.0, -1.0)))) t -= 0.16;   // shade from the leaves above
+    if (!leafId(idAt(bc + vec2(0.0, 1.0)))) t -= 0.06 * step(0.2, bv.y);
+    if (second > -1.0 && best - second < 1.3) t -= 0.3;   // dark gap between two clumps
+    if (best < 1.0 && bv.y > 0.0) t -= 0.15;
+    vec3 c = bid == 5.0
+      ? ramp(hx(24.0,44.0,34.0), hx(38.0,68.0,44.0), hx(58.0,96.0,54.0), hx(86.0,128.0,66.0), hx(128.0,162.0,86.0), t)
+      : ramp(hx(110.0,52.0,78.0), hx(156.0,82.0,108.0), hx(204.0,120.0,146.0), hx(234.0,164.0,182.0), hx(252.0,214.0,222.0), t);
+    return vec4(c, 1.0);
+  }
+  vec3 bark(vec2 wp, vec2 lc, out float a){
+    float below = idAt(floor(wp / 12.0) + vec2(0.0, 1.0));
+    float hw = 3.0 + (solidId(below) ? max(0.0, lc.y - 5.0) * 0.55 : 0.0);
+    float cx = 6.0 + floor(sin(wp.y * 0.09 + floor(wp.x / 12.0)) * 0.7 + 0.5);
+    float dx = lc.x + 0.5 - cx;
+    a = abs(dx) <= hw ? 1.0 : 0.0;
+    float t = 0.55 - dx / (hw * 2.4) + (hsh(vec2(floor(wp.x), floor(wp.y / 4.0))) - 0.5) * 0.35;
+    if (hsh(vec2(floor(wp.x), floor(wp.y / 6.0) + 3.0)) > 0.72) t -= 0.35;
+    if (abs(dx) > hw - 1.0) t -= 0.3;
+    return ramp(hx(34.0,24.0,20.0), hx(52.0,37.0,28.0), hx(74.0,53.0,39.0), hx(98.0,72.0,52.0), hx(124.0,96.0,72.0), t);
+  }
   void main(){
     vec2 wp = floor(vec2(vUv.x, 1.0 - vUv.y) * uWorld * 12.0) + 0.5;
     vec2 tc = floor(wp / 12.0);
@@ -398,23 +492,82 @@ const tileMat = new THREE.ShaderMaterial({
     float id = floor(m.r * 255.0 + 0.5), wall = floor(m.g * 255.0 + 0.5);
     float vr = floor(hsh(tc) * 4.0);
     vec4 col = vec4(0.0);
-    if (id > 0.5) {
-      vec2 slc = lc;
-      if (id == 5.0 || id == 11.0) {
-        float sw = floor(sin(uTime * 1.7 + tc.x * 0.8 + tc.y * 0.4) * 1.3 + 0.5) + floor(sin(uTime * 3.1 + tc.y * 1.7 + lc.y * 0.3) * 0.6 + 0.5);
-        slc.x = clamp(lc.x - sw, 0.5, 11.5);
+    if (earthId(id)) {
+      float up = idAt(tc + vec2(0.0,-1.0)), dn = idAt(tc + vec2(0.0,1.0)), lf = idAt(tc + vec2(-1.0,0.0)), rt = idAt(tc + vec2(1.0,0.0));
+      bool U = !solidId(up), D = !solidId(dn), L = !solidId(lf), R = !solidId(rt);
+      float sky = surfDepth(tc);
+      col.a = 1.0;
+      // rounded corners and a slightly rough outline, so the ground does not read as a grid of squares
+      vec2 q = lc - 0.5;
+      float rc = 4.5;
+      if (U && L && q.x < rc && q.y < rc && length(vec2(rc) - q) > rc) col.a = 0.0;
+      if (U && R && q.x > 11.0 - rc && q.y < rc && length(vec2(11.0 - rc, rc) - q) > rc) col.a = 0.0;
+      if (D && L && q.x < 3.0 && q.y > 8.0 && length(vec2(3.0, 8.0) - q) > 3.0) col.a = 0.0;
+      if (D && R && q.x > 8.0 && q.y > 8.0 && length(vec2(8.0, 8.0) - q) > 3.0) col.a = 0.0;
+      float j = floor(vnz(wp * 0.45) * 2.2);
+      if ((L && lc.x < j) || (R && lc.x > 12.0 - j) || (D && lc.y > 12.0 - j)) col.a = 0.0;
+      if (id != 1.0 && U && lc.y < floor(vnz(vec2(wp.x * 0.5, tc.y)) * 2.0)) col.a = 0.0;
+      if (col.a > 0.5) {
+        if (id == 2.0) col.rgb = soilCol(wp, sky);
+        else if (id == 1.0) {
+          float gt = 3.0 + floor(vnz(vec2(wp.x * 0.35, tc.y)) * 3.0);
+          float side = (L && lc.x < 2.0 + hsh(vec2(wp.y, 1.0)) * 2.0) || (R && lc.x > 10.0 - hsh(vec2(wp.y, 2.0)) * 2.0) ? 1.0 : 0.0;
+          if ((U && lc.y < gt) || (side > 0.5 && lc.y < gt + 3.0 + hsh(vec2(wp.x, 3.0)) * 3.0)) {
+            float t = 0.62 - lc.y / (gt + 3.0) * 0.55 + (hsh(floor(wp / vec2(1.0, 2.0))) - 0.5) * 0.4;
+            if (U && lc.y < 1.0) t += 0.3;
+            col.rgb = ramp(hx(36.0,58.0,32.0), hx(50.0,80.0,40.0), hx(70.0,106.0,50.0), hx(96.0,134.0,62.0), hx(138.0,168.0,84.0), t);
+          } else {
+            col.rgb = soilCol(wp, sky);
+            if (U && lc.y < gt + 2.0) col.rgb *= 0.72;   // dark humus under the turf
+            if (U && lc.y < gt + 4.0 && hsh(vec2(floor(wp.x), 7.0)) > 0.82) col.rgb = hx(56.0, 84.0, 44.0);   // grass roots hanging down
+          }
+        } else if (id == 3.0) col.rgb = rockCol(wp, 0.5);
+        else if (id == 10.0) col.rgb = rockCol(wp * 1.3, 1.0) * vec3(0.5, 0.5, 0.58);
+        else {
+          col.rgb = rockCol(wp, 0.5);
+          vec2 oc = floor(wp / 3.0);
+          float vein = vnz(wp * 0.35 + tc * 3.1);
+          if (vein > 0.62 && hsh(oc + id) > 0.25) {
+            float g = hsh(floor(wp));
+            if (id == 8.0) col.rgb = g > 0.7 ? hx(222.0,164.0,112.0) : g > 0.3 ? hx(170.0,104.0,64.0) : hx(112.0,62.0,42.0);
+            else col.rgb = g > 0.88 ? hx(122.0,120.0,134.0) : g > 0.4 ? hx(30.0,27.0,34.0) : hx(16.0,14.0,19.0);
+          }
+        }
+        // light on edges that face open air, and soft shade under overhangs
+        if (U && lc.y < 1.0 && id != 1.0) col.rgb *= 1.25;
+        if (L && lc.x < 1.0) col.rgb *= 0.86;
+        if (R && lc.x > 11.0) col.rgb *= 0.72;
+        if (D) col.rgb *= lc.y > 10.0 ? 0.62 : lc.y > 8.0 ? 0.82 : 1.0;
       }
-      col = texture2D(uAtlas, (vec2(id * 12.0, vr * 12.0) + slc) / uAtlasSize);
-      if (col.a > 0.5 && solidId(id)) {
-        float up = floor(cell(tc + vec2(0.0,-1.0)).r * 255.0 + 0.5), dn = floor(cell(tc + vec2(0.0,1.0)).r * 255.0 + 0.5);
-        float lf = floor(cell(tc + vec2(-1.0,0.0)).r * 255.0 + 0.5), rt = floor(cell(tc + vec2(1.0,0.0)).r * 255.0 + 0.5);
-        if ((!solidId(up) && lc.y < 1.0) || (!solidId(lf) && lc.x < 1.0) || (!solidId(rt) && lc.x > 11.0) || (!solidId(dn) && lc.y > 11.0)) col.rgb *= 0.55;
-        else if ((!solidId(up) && lc.y < 2.0) || (!solidId(lf) && lc.x < 2.0)) col.rgb *= 1.12;
+    } else if (id == 4.0) {
+      float a;
+      vec3 b = bark(wp, lc, a);
+      if (a > 0.5) col = vec4(b, 1.0);
+    } else if (id > 0.5 && !leafId(id)) {
+      col = texture2D(uAtlas, (vec2(id * 12.0, vr * 12.0) + lc) / uAtlasSize);
+      if (col.a > 0.5) {
+        float up = idAt(tc + vec2(0.0,-1.0)), dn = idAt(tc + vec2(0.0,1.0));
+        if (!solidId(dn) && lc.y > 11.0) col.rgb *= 0.55;
+        else if (!solidId(up) && lc.y < 1.0) col.rgb *= 1.15;
       }
     }
+    // leaves are drawn as one living crown over empty space and trunks
+    if (!solidId(id)) {
+      vec4 f = foliage(wp, tc);
+      if (f.a > 0.5 && (id != 4.0 || col.a < 0.5 || hsh(floor(wp / 2.0)) > 0.3)) col = f;
+    }
     if (col.a < 0.5) {
-      if (wall > 0.5) col = vec4(texture2D(uAtlas, (vec2(wall * 12.0, (4.0 + vr) * 12.0) + lc) / uAtlasSize).rgb * 0.62, 1.0);
-      else discard;
+      if (wall > 0.5) {
+        vec3 wc = wall == 1.0 ? soilCol(wp * 0.8 + 31.0, 40.0) : wall == 2.0 ? rockCol(wp * 0.75 + 57.0, 1.0)
+          : texture2D(uAtlas, (vec2(wall * 12.0, (4.0 + vr) * 12.0) + lc) / uAtlasSize).rgb;
+        // walls sit far back: darker, cooler and softer than the rock in front
+        wc = mix(wc, vec3(dot(wc, vec3(0.3, 0.5, 0.2))) * vec3(0.8, 0.85, 1.0), wall < 2.5 ? 0.45 : 0.0) * 0.5;
+        float up = idAt(tc + vec2(0.0,-1.0)), lf = idAt(tc + vec2(-1.0,0.0)), rt = idAt(tc + vec2(1.0,0.0));
+        if (solidId(up)) wc *= lc.y < 2.0 ? 0.55 : lc.y < 4.0 ? 0.72 : lc.y < 6.0 ? 0.88 : 1.0;
+        if (solidId(lf) && lc.x < 3.0) wc *= 0.78;
+        if (solidId(rt) && lc.x > 9.0) wc *= 0.78;
+        col = vec4(wc, 1.0);
+      } else discard;
     }
     gl_FragColor = vec4(col.rgb * lightAt(wp), 1.0);
   }`,
@@ -439,6 +592,12 @@ const skyMat = new THREE.ShaderMaterial({
   float hsh(float x){ return fract(sin(x * 127.1) * 43758.5453); }
   float hsh2(vec2 p){ return fract(sin(dot(p, vec2(12.9898,78.233))) * 43758.5453); }
   float vn(float x){ float i = floor(x), f = fract(x); f = f*f*(3.0-2.0*f); return mix(hsh(i), hsh(i+1.0), f); }
+  float vn2(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.0-2.0*f);
+    return mix(mix(hsh2(i), hsh2(i+vec2(1.0,0.0)), f.x), mix(hsh2(i+vec2(0.0,1.0)), hsh2(i+vec2(1.0,1.0)), f.x), f.y); }
+  float fbm2(vec2 p){ return vn2(p)*0.5 + vn2(p*2.1+5.3)*0.3 + vn2(p*4.3+1.7)*0.2; }
+  float rid(float x){ return 1.0 - abs(vn(x) * 2.0 - 1.0); }
+  float farPeak(float x, float G){ return G - 92.0 - rid(x * 0.0045) * 92.0 - vn(x * 0.02) * 22.0 - vn(x * 0.09) * 5.0; }
+  float midRidge(float x, float G){ return G - 52.0 - rid(x * 0.008 + 3.0) * 62.0 - vn(x * 0.04) * 12.0 - vn(x * 0.17) * 3.0; }
   void main(){
     vec2 p = floor(vec2(vUv.x, 1.0 - vUv.y) * uView);
     float wy = uCam.y + p.y;
@@ -468,43 +627,112 @@ const skyMat = new THREE.ShaderMaterial({
         c = mix(c, mc, uMoon.z * (1.0 - uRain * 0.8));
       }
     }
-    // clouds: thicker and darker when it rains
-    float cx = p.x + uCam.x * 0.1 + uTime * (4.0 + uRain * 10.0);
-    float cl = vn(cx * 0.02) * 0.6 + vn(cx * 0.05) * 0.4 + uRain * 0.5;
-    float cyc = uHorizon - 300.0 + cl * 20.0 - uCam.y * 0.05;
-    float band = abs(wy - cyc) - (cl * 14.0 - 4.0) * (1.0 + uRain * 2.5);
-    if (band < 0.0) {
-      vec3 cc = mix(vec3(1.0), uSunCol, 0.35) * mix(1.0, 0.55, uRain);
-      cc = mix(cc, uHaze, uNight * 0.6);
-      if (band > -2.0) cc *= 0.86;
-      c = mix(c, cc, 0.8);
+    // ---- far scenery: each layer slides at its own speed (parallax) and fades into the haze with distance
+    float G = uHorizon - 40.0, ref = G - uView.y * 0.5;
+    vec3 lit = uSunCol * 0.6 + 0.4;
+    float sunSide = uSun.z > 0.01 ? sign(uSun.x - p.x) : sign(uMoon.x - p.x);
+    // soft rolling clouds, lit on top and grey underneath
+    {
+      float k = 0.03;
+      vec2 l = vec2(p.x + uCam.x * k + uTime * (2.5 + uRain * 9.0), p.y + uCam.y * k + (1.0 - k) * ref);
+      float gc = G - 235.0, env = abs(l.y - gc) / (46.0 + uRain * 60.0);
+      float d0 = fbm2(vec2(l.x * 0.009, l.y * 0.03)) - 0.5 - env * env * 0.35 + uRain * 0.32;
+      if (d0 > 0.0) {
+        float du = fbm2(vec2(l.x * 0.009, (l.y - 5.0) * 0.03)) - 0.5 - pow(abs(l.y - 5.0 - gc) / (46.0 + uRain * 60.0), 2.0) * 0.35 + uRain * 0.32;
+        float t = clamp(0.55 + (d0 - du) * 6.0, 0.0, 1.0);
+        vec3 hi = mix(vec3(1.0, 0.98, 0.94), uSunCol, 0.45), lo = mix(uHaze, uMid, 0.5) * 0.82;
+        vec3 cc = t > 0.66 ? hi : t > 0.33 ? mix(hi, lo, 0.5) : lo;
+        cc = mix(cc, uHaze * 0.7, uNight * 0.55) * mix(1.0, 0.62, uRain);
+        c = mix(c, cc, clamp(d0 * 7.0, 0.0, 0.92));
+      }
     }
-    // three mountain layers, fainter with distance (haze)
-    vec3 lit = uSunCol * 0.55 + 0.45;
-    float x1 = p.x + uCam.x * 0.15, h1 = uHorizon - 150.0 - vn(x1 * 0.012) * 90.0 - vn(x1 * 0.05) * 18.0;
-    float wy1 = uCam.y * 0.85 + p.y + uHorizon * 0.15;
-    if (wy1 > h1) {
-      c = mix(vec3(0.55, 0.62, 0.82) * lit, uHaze, 0.3 + uNight * 0.2);
-      if (wy1 < h1 + 3.0 && vn(x1 * 0.3) > 0.4) c = mix(vec3(0.95, 0.96, 1.0) * lit, uHaze, 0.3);
-      c = mix(c, uHaze, clamp((wy1 - h1) / 160.0, 0.0, 0.3));
+    // 1: far snowy peaks
+    {
+      float k = 0.06; vec2 l = vec2(p.x + uCam.x * k, p.y + uCam.y * k + (1.0 - k) * ref);
+      float h = farPeak(l.x, G);
+      if (l.y > h) {
+        float s = farPeak(l.x + 2.0, G) - farPeak(l.x - 2.0, G);
+        float face = clamp(s * 0.3, -1.0, 1.0) * sunSide;
+        vec3 mc = vec3(0.47, 0.53, 0.68) * (0.9 + face * 0.14);
+        if (l.y < G - 158.0 + vn(l.x * 0.05) * 22.0 + vn(l.x * 0.3) * 4.0) mc = mix(vec3(0.86, 0.9, 1.0), vec3(0.62, 0.68, 0.84), step(0.0, -face));
+        mc = mix(mc * lit, uHaze, 0.42 + uNight * 0.18);
+        c = mix(mc, uHaze, clamp((l.y - h) / 140.0, 0.0, 0.45));
+      }
     }
-    float x2 = p.x + uCam.x * 0.35, h2 = uHorizon - 70.0 - vn(x2 * 0.02 + 9.0) * 70.0 - vn(x2 * 0.09) * 10.0;
-    float wy2 = uCam.y * 0.65 + p.y + uHorizon * 0.35;
-    if (wy2 > h2) {
-      c = mix(vec3(0.34, 0.42, 0.62) * lit, uHaze, 0.18 + uNight * 0.15);
-      c = mix(c, uHaze, clamp((wy2 - h2) / 120.0, 0.0, 0.35));
-    } else if (wy2 > h2 - 6.0 && fract(x2 / 7.0) < 0.45 - (h2 - wy2) * 0.07 && vn(x2 * 0.08 + 4.0) > 0.45) c = mix(vec3(0.3, 0.38, 0.56) * lit, uHaze, 0.2 + uNight * 0.15);
-    float x3 = p.x + uCam.x * 0.6, h3 = uHorizon - 30.0 - vn(x3 * 0.035 + 3.0) * 40.0;
-    float wy3 = uCam.y * 0.4 + p.y + uHorizon * 0.6;
-    if (wy3 > h3) c = mix(vec3(0.22, 0.32, 0.36) * lit, uHaze, 0.15 + clamp((wy3 - h3) / 80.0, 0.0, 0.3));
-    else if (wy3 > h3 - 9.0 && fract(x3 / 6.0) < 0.5 - (h3 - wy3) * 0.055 && vn(x3 * 0.06 + 1.0) > 0.35) c = mix(vec3(0.2, 0.3, 0.32) * lit, uHaze, 0.18);
-    // low mist between the hills
-    float mist = vn(p.x * 0.01 + uCam.x * 0.004 + uTime * 0.02);
-    float my = uHorizon - 10.0 - mist * 20.0;
-    float wym = uCam.y * 0.5 + p.y + uHorizon * 0.5;
-    if (wym > my) c = mix(c, uHaze, clamp((wym - my) / 40.0, 0.0, 0.3) * (0.6 + uRain * 0.6));
+    // 2: forested ridges with an old pagoda on the crest
+    {
+      float k = 0.16; vec2 l = vec2(p.x + uCam.x * k, p.y + uCam.y * k + (1.0 - k) * ref);
+      float h = midRidge(l.x, G);
+      // pagoda, five roofs with upturned eaves
+      float px0 = floor(l.x / 760.0) * 760.0 + 380.0;
+      float pd = l.x - px0, base = midRidge(px0, G) + 3.0, up = base - l.y;
+      bool pag = false;
+      if (vn(px0 * 0.37) > 0.35 && abs(pd) < 16.0 && up > 0.0) {
+        float tier = floor(up / 8.0), w = mod(up, 8.0);
+        if (tier < 5.0) {
+          float rw = 14.0 - tier * 2.0;
+          pag = w >= 5.0 ? abs(pd) < rw - (w - 5.0) * 2.5 + (w < 6.0 ? 1.0 : 0.0) : abs(pd) < rw - 5.0;
+        } else pag = up < 52.0 && abs(pd) < (mod(up, 3.0) < 1.0 ? 1.5 : 0.6);
+      }
+      if (l.y > h || pag) {
+        float s = midRidge(l.x + 2.0, G) - midRidge(l.x - 2.0, G);
+        float face = clamp(s * 0.25, -1.0, 1.0) * sunSide;
+        float spk = hsh2(floor(l / 2.0)) * 0.08;
+        vec3 mc = vec3(0.27, 0.36, 0.42) * (0.92 + face * 0.12 + spk);
+        if (pag) mc = vec3(0.2, 0.2, 0.26);
+        mc = mix(mc * lit, uHaze, 0.32 + uNight * 0.16);
+        c = pag ? mc : mix(mc, uHaze, clamp((l.y - h) / 110.0, 0.0, 0.4));
+      }
+    }
+    // mist rising from the valley floor
+    {
+      float k = 0.24; vec2 l = vec2(p.x + uCam.x * k, p.y + uCam.y * k + (1.0 - k) * ref);
+      float my = G - 48.0 - vn(l.x * 0.012 + uTime * 0.03) * 22.0;
+      if (l.y > my) c = mix(c, uHaze, clamp((l.y - my) / 30.0, 0.0, 0.55) * (0.7 + uRain * 0.4));
+    }
+    // 3: tall cedar woods
+    {
+      float k = 0.32; vec2 l = vec2(p.x + uCam.x * k, p.y + uCam.y * k + (1.0 - k) * ref);
+      float hb = G - 32.0 - vn(l.x * 0.011 + 5.0) * 40.0 - vn(l.x * 0.05) * 6.0;
+      bool tree = l.y > hb + 4.0;
+      float tlit = 0.0;
+      for (int i = -1; i <= 1; i++) {
+        float cl = floor(l.x / 7.0) + float(i);
+        float cx = cl * 7.0 + 3.5 + (hsh(cl) - 0.5) * 3.0;
+        float top = G - 32.0 - vn(cx * 0.011 + 5.0) * 40.0 - vn(cx * 0.05) * 6.0 - 8.0 - hsh(cl + 3.0) * 16.0;
+        float dy = l.y - top, wdt = dy * 0.34 * (0.72 + 0.28 * fract(dy / 4.0)) + 0.5;
+        if (dy > 0.0 && abs(l.x - cx) < wdt) { tree = true; tlit = (l.x - cx) * sunSide < 0.0 ? 0.0 : 1.0; }
+      }
+      if (tree) {
+        vec3 mc = mix(vec3(0.15, 0.24, 0.25), vec3(0.22, 0.33, 0.31), tlit) * lit;
+        c = mix(mc, uHaze, 0.2 + uNight * 0.14 + clamp((l.y - hb) / 90.0, 0.0, 0.3));
+      }
+    }
+    // 4: near woodland of round crowns, a few in bloom
+    {
+      float k = 0.55; vec2 l = vec2(p.x + uCam.x * k, p.y + uCam.y * k + (1.0 - k) * ref);
+      float hb = G - 10.0 - vn(l.x * 0.02 + 11.0) * 22.0;
+      bool tree = l.y > hb + 6.0; float tt = l.y > hb + 6.0 ? (hsh(floor(l.x / 2.0)) > 0.72 ? 0.05 : 0.3) : 0.4; float pink = 0.0;
+      for (int i = -1; i <= 1; i++) {
+        float cl = floor(l.x / 11.0) + float(i);
+        float cx = cl * 11.0 + 5.5 + (hsh(cl + 7.0) - 0.5) * 5.0;
+        float r = 6.0 + hsh(cl + 1.0) * 5.0;
+        float cy = G - 10.0 - vn(cx * 0.02 + 11.0) * 22.0 - r * 0.2 - hsh(cl + 2.0) * 5.0;
+        vec2 v = (l - vec2(cx, cy)) / r;
+        float dd = length(v) + (vn(l.x * 0.7 + l.y * 0.3) - 0.5) * 0.25;
+        if (dd < 1.0) { tree = true; tt = 0.5 - dot(v, vec2(0.55 * sunSide, 0.83) * vec2(-1.0, -1.0)) * -0.45 + hsh2(floor(l / 2.0)) * 0.12; pink = step(0.93, hsh(cl + 4.0)); }
+      }
+      if (tree) {
+        vec3 a = mix(vec3(0.11, 0.18, 0.15), vec3(0.42, 0.26, 0.32), pink), b = mix(vec3(0.2, 0.3, 0.2), vec3(0.62, 0.42, 0.48), pink);
+        vec3 mc = (tt > 0.55 ? b : tt < 0.1 ? a * 0.72 : a) * lit;
+        c = mix(mc, uHaze, 0.1 + uNight * 0.12 + clamp((l.y - hb) / 70.0, 0.0, 0.25));
+      }
+    }
     c += vec3(uFlashK);
-    c = floor(c * 28.0) / 28.0;
+    // ordered dithering between color steps, for smooth pixel art gradients
+    vec2 bq = floor(p);
+    float bd = fract(bq.x * 0.5 + bq.y * bq.y * 0.75) + fract(floor(bq.x * 0.5) * 0.5 + floor(bq.y * 0.5) * floor(bq.y * 0.5) * 0.75) * 0.25;
+    c = floor(c * 26.0 + bd * 0.8) / 26.0;
     gl_FragColor = vec4(c, 1.0);
   }`,
   depthTest: false, depthWrite: false,
@@ -612,6 +840,7 @@ function uploadMap() {
   for (let i = 0; i < W * H; i++) {
     mapData[i * 4] = tiles[i];
     mapData[i * 4 + 1] = walls[i];
+    mapData[i * 4 + 2] = Math.max(0, Math.min(255, Math.floor(i / W) - surf[i % W]));
   }
   mapTex.needsUpdate = true;
 }
@@ -842,7 +1071,20 @@ function toScreen(e) {
   pointer.sx = ((e.clientX - r.left) / r.width) * VW;
   pointer.sy = ((e.clientY - r.top) / r.height) * VH;
 }
-canvas.addEventListener("pointerdown", (e) => { if (!started) return; toScreen(e); pointer.down = true; pointer.tapped = true; canvas.setPointerCapture?.(e.pointerId); });
+canvas.addEventListener("pointerdown", (e) => {
+  if (!started) return;
+  toScreen(e);
+  // clicking or tapping on Gorō talks to him, as long as Takeru is close enough to be heard
+  const wx = camX + pointer.sx, wy = camY + pointer.sy;
+  if (Math.abs(wx - SMITH.x) < 14 && wy > SMITH.y - 44 && wy < SMITH.y + 4) {
+    if (nearSmith(220)) talk(220);
+    else toast("Walk closer to Gorō to talk to him.");
+    return;
+  }
+  pointer.down = true;
+  pointer.tapped = true;
+  canvas.setPointerCapture?.(e.pointerId);
+});
 canvas.addEventListener("pointermove", (e) => { if (pointer.down) toScreen(e); });
 for (const ev of ["pointerup", "pointercancel"]) canvas.addEventListener(ev, () => { pointer.down = false; mining = null; });
 canvas.addEventListener("contextmenu", (e) => e.preventDefault());
@@ -930,12 +1172,12 @@ function dialogNext() {
 }
 $("dnext").addEventListener("click", dialogNext);
 const has = (need) => Object.entries(need).every(([k, n]) => S.inv[k] >= n);
-function nearSmith() {
+function nearSmith(range = 64) {
   const f = pc();
-  return Math.abs(f.x - SMITH.x) < 44 && Math.abs(f.y - SMITH.y) < 30;
+  return Math.abs(f.x - SMITH.x) < range && Math.abs(f.y - SMITH.y) < 40;
 }
-function talk() {
-  if (!nearSmith() || dialogOpen || player.dead) return;
+function talk(range) {
+  if (!nearSmith(range) || dialogOpen || player.dead || forging > 0) return;
   const G = "Gorō the smith";
   if (S.q === 0) {
     openDialog([
@@ -1162,13 +1404,13 @@ function drawGrass(g, ox, oy) {
   for (let tx = a; tx <= b; tx++) for (let ty = y0; ty <= y1; ty++) {
     if (at(tx, ty) !== GRASS || at(tx, ty - 1) !== AIR) continue;
     const bx = tx * T - Math.round(camX) + ox, by = ty * T - Math.round(camY) + oy;
-    for (let k = 0; k < 5; k++) {
+    for (let k = 0; k < 7; k++) {
       const r = Math.sin(tx * 91.3 + k * 17.1) * 43758.5453, rr = r - Math.floor(r);
-      const x = bx + 1 + k * 2 + Math.round(rr), hgt = 2 + Math.floor(rr * 3.2);
+      const x = bx + Math.round(k * 1.7 + rr), hgt = 2 + Math.floor(rr * rr * 5.5);
       const sway = Math.sin(clock * (1.6 + wind * 0.04) + tx * 0.6 + k) * (0.6 + wind * 0.03) + wind * 0.05 + bend[tx];
       for (let j = 1; j <= hgt; j++) {
         const off = Math.round(sway * Math.pow(j / hgt, 1.4));
-        g.fillStyle = j === hgt ? (rr > 0.9 ? "#ffb8cc" : "#8fd46a") : j > hgt / 2 ? "#5aa848" : "#3e8a3a";
+        g.fillStyle = j === hgt ? (rr > 0.93 ? "#f2d6dc" : "#a0bc66") : j > hgt / 2 ? "#6a9045" : "#476a33";
         g.fillRect(x + off, by - j, 1, 1);
       }
     }
@@ -1825,7 +2067,7 @@ function drawFx(ox, oy) {
   fxTex.needsUpdate = true;
 }
 
-let last = performance.now();
+let last = performance.now(), skyG = null;
 function frame(now) {
   requestAnimationFrame(frame);
   const dt = Math.min(1 / 30, (now - last) / 1000);
@@ -1841,7 +2083,15 @@ function frame(now) {
   skyMat.uniforms.uCam.value.set(cx, cy);
   skyMat.uniforms.uTime.value = clock;
   shared.uTime.value = clock;
-  skyMat.uniforms.uHorizon.value = VY * T + 40;
+  // the far scenery rests on the ground near the camera, so hills and valleys both keep it in view
+  {
+    const a = Math.max(0, Math.floor(cx / T)), b = Math.min(W - 1, Math.floor((cx + VW) / T));
+    let sum = 0;
+    for (let x = a; x <= b; x++) sum += surf[x];
+    const target = (sum / (b - a + 1)) * T + 40;
+    skyG = skyG === null || Math.abs(skyG - target) > 400 ? target : skyG + (target - skyG) * Math.min(1, dt * 1.5);
+  }
+  skyMat.uniforms.uHorizon.value = skyG;
   sprMat.uniforms.uCam.value.set(cx - ox, cy - oy);
   const f = pc();
   shared.uPlayer.value.set(f.x, player.y + 16, 0.62 + env.night * 0.3);

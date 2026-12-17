@@ -11,8 +11,9 @@ const INK = hex("#141018") >>> 0;
 // 15..18 near leg, 19..22 far leg, 23 and 24 weapons
 const groups = (look) => {
   const g = new Array(25).fill(look.gi);
-  g[1] = look.hakama; g[2] = look.obi; g[3] = look.gi; g[4] = look.skin; g[5] = look.hair; g[6] = look.skin;
-  for (const p of [7, 8, 9, 11, 12, 13]) g[p] = look.sleeve ?? look.gi;
+  g[1] = look.wrap ? look.gi : look.hakama; g[2] = look.obi; g[3] = look.gi; g[4] = look.skin; g[5] = look.hair; g[6] = look.skin;
+  for (const p of [7, 8, 11, 12]) g[p] = look.sleeve ?? look.gi;
+  g[9] = g[13] = look.wrap ?? look.sleeve ?? look.gi;
   g[10] = g[14] = look.skin;
   for (const p of [15, 16, 17, 19, 20, 21]) g[p] = look.hakama;
   g[18] = g[22] = look.feet;
@@ -21,15 +22,19 @@ const groups = (look) => {
 
 export const HERO = {
   id: "hero",
-  gi: C(["#6c7cc4", "#4a5aa0", "#323e78", "#20284e"]),
-  sleeve: C(["#6c7cc4", "#4a5aa0", "#323e78", "#20284e"]),
-  hakama: C(["#8a8498", "#666078", "#48445a", "#2e2a3c"]),
-  obi: C(["#f05a52", "#c0303a", "#82202a", "#50141c"]),
-  skin: C(["#f8d8b4", "#ecbc94", "#cc906a", "#9a6248"]),
-  hair: C(["#4a3e58", "#2e2638", "#1c1624", "#0e0a14"]),
-  feet: C(["#f4ecdc", "#cfc4ac", "#968a72", "#5e5444"]),
-  collar: hex("#f4ecdc") >>> 0,
-  hat: C(["#f2d48a", "#d4a85a", "#a07434", "#6a4a20"]),
+  gi: C(["#5a80c0", "#3e5f9c", "#2b4475", "#1b2b4c"]),
+  sleeve: C(["#5a80c0", "#3e5f9c", "#2b4475", "#1b2b4c"]),
+  hakama: C(["#62646e", "#474952", "#32343c", "#202127"]),
+  wrap: C(["#5e5e66", "#46464e", "#33333a", "#222228"]),
+  obi: C(["#dc4a40", "#b03030", "#7e2024", "#4e1418"]),
+  skin: C(["#f2cfa6", "#dcae84", "#b88560", "#875a40"]),
+  hair: C(["#3c3c46", "#26262e", "#17171c", "#0c0c10"]),
+  feet: C(["#eeede6", "#d2cfc2", "#a19d8e", "#66625a"]),
+  sandal: C(["#a8834e", "#7c5a32", "#523a20"]),
+  collar: hex("#ece6d4") >>> 0,
+  hat: C(["#ecd08e", "#cda862", "#9a763c", "#654a20"]),
+  longHair: true,
+  sashTail: true,
   scarf: C(["#ff6a5a", "#d63a3a", "#8a1e26"]),
 };
 export const SMITH = {
@@ -90,22 +95,74 @@ export function bake(pose, look, white = false) {
       if (partAt[i] === 6) px[i] = INK;
     }
   }
+  const at = (x, y) => (x >= 0 && y >= 0 && x < w && y < h ? y * w + x : -1);
+  const ring = (i0, list) => {
+    for (const i of list) for (const d of [-1, 1, -w, w]) { const j = i + d; if (j >= 0 && j < w * h && !px[j]) px[j] = INK; }
+    void i0;
+  };
+  // shin wraps: the lower part of each shin is bound in dark cloth, in bands
+  if (look.wrap) for (const [sp, fp] of [[17, 18], [21, 22]]) {
+    let fy = -1;
+    for (let i = 0; i < w * h; i++) if (partAt[i] === fp) fy = Math.max(fy, (i / w) | 0);
+    if (fy < 0) continue;
+    for (let i = 0; i < w * h; i++) if (partAt[i] === sp) {
+      const y = (i / w) | 0;
+      if (y >= fy - 6) { const k = G[sp].indexOf(px[i]); px[i] = look.wrap[Math.min(3, Math.max(0, k) + ((y & 1) ? 1 : 0))]; }
+    }
+  }
+  // straw sandals under the white tabi
+  if (look.sandal) for (const fp of [18, 22]) for (let i = 0; i < w * h; i++) if (partAt[i] === fp && partAt[i + w] !== fp) px[i] = look.sandal[px[i] === G[fp][0] ? 0 : 1];
+  // long black hair falling down the back from under the hat
+  if (look.longHair && hn) {
+    const bx = hx0 + ox, top = hy0 + oy + 2, len = 11;
+    const front = new Set([7, 8, 9, 10, 23, 24]), list = [];
+    for (let dy = 0; dy <= len; dy++) {
+      const sway = Math.floor(dy / 5), wdt = dy < 3 ? 3 : dy > len - 3 ? 1 + ((dy + bx) & 1) : 2;
+      for (let k = 0; k < wdt; k++) {
+        const i = at(bx - 1 - sway + k, top + dy);
+        if (i < 0 || front.has(partAt[i])) continue;
+        if (partAt[i] === 6 || (partAt[i] === 5 && dy < 3)) continue;
+        px[i] = look.hair[k === 0 ? 2 : dy % 4 === 1 && k === 1 ? 0 : 1];
+        partAt[i] = 5;
+        list.push(i);
+      }
+    }
+    ring(0, list);
+  }
+  // the knot of the sash, with its tail hanging in front
+  if (look.sashTail) {
+    let fx = -1, fy = -1;
+    for (let i = 0; i < w * h; i++) if (partAt[i] === 2) { const x = i % w; if (x > fx || (x === fx && ((i / w) | 0) > fy)) { fx = x; fy = (i / w) | 0; } }
+    if (fx >= 0) {
+      const list = [], front = new Set([7, 8, 9, 10, 23, 24]);
+      for (let dy = 0; dy < 7; dy++) for (let k = 0; k < 2; k++) {
+        const i = at(fx - 2 + k - (dy > 4 ? 1 : 0), fy + dy);
+        if (i < 0 || front.has(partAt[i])) continue;
+        px[i] = look.obi[k === 0 ? 1 : 2];
+        partAt[i] = 2;
+        list.push(i);
+      }
+      ring(0, list);
+    }
+  }
   // the smith's headband
   if (look.band && hn) for (let x = hx0 + ox; x <= hx1 + ox; x++) { const i = (hy0 + oy + 2) * w + x; if (partAt[i] === 5 || partAt[i] === 6) px[i] = look.band; }
   // straw hat (kasa): a wide cone on top of the head
   if (look.hat && hn) {
-    const cx = Math.round(hsx / hn) + ox, top = hy0 + oy - 4;
-    const rows = [[0, 1], [1, 3], [2, 5], [3, 7], [4, 8]];
+    const cx = Math.round(hsx / hn) + ox, top = hy0 + oy - (look.longHair ? 5 : 4);
+    const rows = look.longHair ? [[0, 1], [1, 3], [2, 5], [3, 7], [4, 9], [5, 10]] : [[0, 1], [1, 3], [2, 5], [3, 7], [4, 8]];
+    const last = rows.length - 1;
     const fill = (x, y, c) => { if (x >= 0 && y >= 0 && x < w && y < h) px[y * w + x] = c; };
     for (const [dy, half] of rows)
       for (let dx = -half; dx <= half; dx++) {
         const edge = Math.abs(dx) === half, y = top + dy;
-        const tone = dy === 4 ? 3 : edge ? 2 : dx < -1 ? 0 : dx > 2 ? 2 : 1;
+        const tone = dy === last ? 3 : edge ? 2 : dx < -1 ? 0 : dx > 2 ? 2 : 1;
         fill(cx + dx, y, look.hat[tone]);
-        if ((dx + dy) % 3 === 0 && !edge && dy > 0 && dy < 4) fill(cx + dx, y, look.hat[2]);
+        if ((dx + dy) % 3 === 0 && !edge && dy > 0 && dy < last) fill(cx + dx, y, look.hat[2]);
       }
     for (const [dy, half] of rows) { fill(cx - half - 1, top + dy, INK); fill(cx + half + 1, top + dy, INK); }
-    for (let dx = -8; dx <= 8; dx++) fill(cx + dx, top + 5, INK);
+    const rim = rows[last][1];
+    for (let dx = -rim; dx <= rim; dx++) fill(cx + dx, top + last + 1, INK);
     fill(cx, top - 1, INK); fill(cx - 1, top, INK); fill(cx + 1, top, INK);
     for (let dx = -2; dx <= 2; dx++) if (Math.abs(dx) >= 1) fill(cx + dx, top + Math.abs(dx) - 1, INK);
   }

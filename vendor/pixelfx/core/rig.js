@@ -213,8 +213,8 @@ function drawBody(S) {
     curDim = far ? 1 : 0;
     useFrame(nameU);
     sphere(sh, 2.5, up, 0);
-    sweep(sh, A.joint, 2.1, 1.6, up, 0);
-    sphere(A.joint, 1.45, el, 1);
+    sweep(sh, A.joint, 2.6, 2.5, up, 0, 0.2);
+    sphere(A.joint, 2.0, el, 1);
     useFrame(nameF);
     sweep(A.joint, A.end, 1.6, 1.2, fo, 0, 0.15);
     sphere(A.end, 1.9, ha, 0);
@@ -224,10 +224,10 @@ function drawBody(S) {
   arm(true, armF, sF, PART.upperF, PART.elbowF, PART.foreF, PART.handF, "upperF", "foreF");
   const leg = (far, L, hip, th, kn, sh, fo, nameT, nameS, nameFt) => {
     useFrame(nameT);
-    sweep(hip, L.joint, 3.2, 2.2, th, 0);
-    sphere(L.joint, 1.9, kn, 1);
+    sweep(hip, L.joint, 3.5, 2.9, th, 0, 0.35);
+    sphere(L.joint, 2.5, kn, 1);
     useFrame(nameS);
-    sweep(L.joint, L.end, 2.15, 1.4, sh, 0, 0.4);
+    sweep(L.joint, L.end, 2.7, 1.45, sh, 0, 0.45);
     useFrame(nameFt);
     const R = F_(nameFt).R, a = F_(nameFt).t;
     sweep(add(a, mv(R, [-1.5, -0.6, 0])), add(a, mv(R, [4.6, -1.1, 0])), 1.7, 1.25, fo, 0);
@@ -350,6 +350,9 @@ export const WEAPONS = {
   stick: { two: -4, draw(T) {
     for (let i = -3; i <= 19; i += 0.4) for (let k = -0.6; k <= 0.61; k += 0.4) T(i, k + Math.sin(i * 0.5) * 0.3, k > 0.1 ? SAM.stickD : SAM.stick);
     for (let i = 0; i <= 3.2; i += 0.4) T(10 + i, 0.8 + i * 0.6, SAM.stickD);
+    for (let i = 0; i <= 1.6; i += 0.4) for (let k = -0.8; k <= 0.8; k += 0.4) if (Math.abs(k) < 1 - i * 0.4) T(13.2 + i, 2.8 + k + i * 0.4, k > 0 ? SAM.leafD : SAM.leaf);
+    for (let i = 0; i <= 1.2; i += 0.4) T(6 + i, -1 - i * 0.7, SAM.stickD);
+    for (let i = 0; i <= 1.2; i += 0.4) for (let k = -0.6; k <= 0.6; k += 0.4) T(7.4 + i, -2.1 + k - i * 0.5, k > 0 ? SAM.leafD : SAM.leaf);
     for (let i = 18.6; i <= 21; i += 0.4) for (let k = -1.2; k <= 1.2; k += 0.4) if (Math.abs(k) < 1.4 - (i - 18.6) * 0.5) T(i, k, k > 0 ? SAM.leafD : SAM.leaf);
   } },
   bokken: { two: -4.4, draw(T, q) {
