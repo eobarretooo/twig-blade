@@ -6,7 +6,8 @@
   "type": "module",
   "license": "MIT",
   "scripts": {
-    "build": "node tools/build.mjs"
+    "build": "node tools/build.mjs",
+    "build:3d": "node 3d/tools/build.mjs"
   },
   "dependencies": {
     "three": "0.186.0"

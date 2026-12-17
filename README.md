@@ -34,6 +34,20 @@ Twig Blade is a 2D side view exploration and mining game that runs in any modern
 | **Rain and lightning at night** | **Cutting a tree and digging** |
 | <img src="media/storm.gif" alt="Takeru walking in the rain as lightning flashes" width="420"/> | <img src="media/mining.gif" alt="Takeru chops a tree that falls whole, then digs into the ground" width="420"/> |
 
+## 🧊 Twig Blade 3D
+
+Twig Blade also comes as a full 3D version, built from scratch with three.js. The first chapter is the same story in an open block world: walk the valley of Hanaori behind Takeru, dig and build anywhere, fight slimes with cinematic combos, and forge the bokken and the Iron Katana with Gorō. Characters use pixel textures and the scene is rendered at a low internal resolution, so it keeps the pixel look.
+
+**[▶ Play Twig Blade 3D](https://eobarretooo.github.io/twig-blade/3d/dist/)**, or open `3d/dist/index.html` offline.
+
+| Three hit combo against slimes | The village at Gorō's forge |
+| :---: | :---: |
+| <img src="media/3d-combat.gif" alt="Takeru in 3D chaining sword strikes against two slimes" width="420"/> | <img src="media/3d-village.png" alt="Takeru walking through the 3D village under sakura trees" width="420"/> |
+
+On a desktop, move with WASD, look with the mouse, attack with J or left click, dig with R or right click, jump with Space, dash with Shift, and talk with E. Arrow keys also turn the camera. On a phone, drag the left side to move and the right side to look.
+
+To rebuild it, run `npm run build:3d` after `npm install`.
+
 ## 🚀 Quick Start
 
 **[▶ Play Twig Blade in your browser](https://eobarretooo.github.io/twig-blade/)**, on a phone in landscape or on a desktop.
@@ -88,11 +102,17 @@ twig-blade/
 ├── vendor/pixelfx/      # PixelFX core and effects (MIT, with small changes)
 ├── index.template.html  # Page, HUD and touch controls
 ├── tools/build.mjs      # Build script that inlines everything into one HTML file
+├── 3d/                  # Twig Blade 3D
+│   ├── src/main.js      # Scene, player, camera, combat, story, HUD and saving
+│   ├── src/world.js     # Voxel world: terrain, caves, village and forge
+│   ├── src/models.js    # Takeru, Gorō, slimes and weapons as pixel textured boxes
+│   ├── src/textures.js  # Block types and the procedural pixel texture atlas
+│   └── dist/index.html  # The built 3D game, ready to play
 ├── media/               # GIFs for this README
 └── dist/index.html      # The built game, ready to play
 ```
 
-Open `dist/index.html?debug` to expose a `window.__lg` hook used by automated tests.
+Open `dist/index.html?debug` to expose a `window.__lg` hook used by automated tests, or `3d/dist/index.html?debug` for `window.__lg3`.
 
 ## 🤝 Contributing
 
