@@ -36,7 +36,9 @@ Twig Blade is a 2D side view exploration and mining game that runs in any modern
 
 ## 🚀 Quick Start
 
-No install needed to play. Download or clone the repository and open `dist/index.html` in your browser.
+**[▶ Play Twig Blade in your browser](https://eobarretooo.github.io/twig-blade/)**, on a phone in landscape or on a desktop.
+
+To play offline, download or clone the repository and open `dist/index.html` in your browser.
 
 ```bash
 git clone https://github.com/eobarretooo/twig-blade.git
